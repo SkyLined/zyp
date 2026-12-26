@@ -1,9 +1,8 @@
-﻿import sys;
+﻿gbDebugOutput = False;
 
-gbDebugOutput = False;
-
-def fTestDependencies():
-  import json, os, sys;
+def fTestDependencies(bAutomaticallyUpdate = False):
+  import json, os, sys, warnings;
+  warnings.filterwarnings("error");
   # Save the list of names of default loaded modules:
   asInitiallyLoadedModuleNames = list(sys.modules.keys());
   
@@ -13,13 +12,12 @@ def fTestDependencies():
   sParentFolderPath = os.path.dirname(sMainFolderPath);
   sModulesFolderPath = os.path.join(sMainFolderPath, "modules");
   asOriginalSysPath = sys.path[:];
+  # Load test standard error codes. For modules these are in the Tests sub-folder,
+  # for scripts these are in the main folder.
+  sys.path = [sTestsFolderPath, sMainFolderPath];
+  from mStandardExitCodes import guExitCodeInternalError;
+  sys.path = [sParentFolderPath, sModulesFolderPath] + asOriginalSysPath;
   # Load mDebugOutput if available to improve error output
-  sys.path = [sModulesFolderPath];
-  try:
-    from mExitCodes import guExitCodeInternalError;
-  except:
-    guExitCodeInternalError = 1; # Use standard value.
-  sys.path = [sParentFolderPath] + asOriginalSysPath;
   try:
     import mDebugOutput as m0DebugOutput;
   except ModuleNotFoundError as oException:
@@ -83,43 +81,49 @@ def fTestDependencies():
         and not (o0Module and hasattr(o0Module, "__file__") and o0Module.__file__.startswith(sParentFolderPath))
       )
     ];
-    asUnexpectedDependencyPythonInteralModuleBaseNames = [
+    asUnexpectedlyLoadedPythonInteralModuleBaseNames = [
       sModuleName
       for sModuleName in asLoadedPythonInteralModuleBaseNames
       if sModuleName not in asExpectedDependencyPythonInternalModuleBaseNames
     ];
     # Determine which Python internal modules were reported as dependencies but not loaded
-    asSuperflousDependencyPythonInternalModuleBaseNames = [
+    asExpectedButNotLoadedPythonInternalModuleBaseNames = [
       sModuleName
       for sModuleName in asExpectedDependencyPythonInternalModuleBaseNames
       if sModuleName not in asLoadedPythonInteralModuleBaseNames
     ];
-    if asUnexpectedDependencyPythonInteralModuleBaseNames:
-      if asSuperflousDependencyPythonInternalModuleBaseNames:
-        print("  The product also missing ('+') and superfluous ('-') Python internal module dependencies!");
-      else:
-        print("- The product has unreported Python internal module dependencies! (marked with '+')");
-    elif asSuperflousDependencyPythonInternalModuleBaseNames:
-      print("The product has superfluous Python internal module dependencies! (marked with '-')");
-    if asUnexpectedDependencyPythonInteralModuleBaseNames or asSuperflousDependencyPythonInternalModuleBaseNames:
-      for sModuleName in sorted(asLoadedPythonInteralModuleBaseNames + asSuperflousDependencyPythonInternalModuleBaseNames):
-        print("%s %s" % (
-          "+" if sModuleName in asUnexpectedDependencyPythonInteralModuleBaseNames
-              else "-" if sModuleName in asSuperflousDependencyPythonInternalModuleBaseNames
-              else " ",
-              sModuleName
-        ));
-      print();
-      print("The full list should be:");
+    if asUnexpectedlyLoadedPythonInteralModuleBaseNames or asExpectedButNotLoadedPythonInternalModuleBaseNames:
+      if asUnexpectedlyLoadedPythonInteralModuleBaseNames:
+        if asExpectedButNotLoadedPythonInternalModuleBaseNames:
+          print("  The product also has both unexpected missing and additional Python internal module dependencies!");
+        else:
+          print("- The product has unexpected additional Python internal module dependencies!");
+      elif asExpectedButNotLoadedPythonInternalModuleBaseNames:
+        print("- The product has unexpected missing Python internal module dependencies!");
+      print("Loaded as expected:");
       for sModuleName in sorted(asLoadedPythonInteralModuleBaseNames):
-        print(sModuleName);
+        if sModuleName not in asUnexpectedlyLoadedPythonInteralModuleBaseNames:
+          print("* %s" % sModuleName);
+      if asUnexpectedlyLoadedPythonInteralModuleBaseNames:
+        print("Unexpectedly loaded:");
+        for sModuleName in sorted(asUnexpectedlyLoadedPythonInteralModuleBaseNames):
+          print("+ %s" % sModuleName);
+      if asExpectedButNotLoadedPythonInternalModuleBaseNames:
+        print("Unexpectedly missing:");
+        for sModuleName in sorted(asExpectedButNotLoadedPythonInternalModuleBaseNames):
+          print("- %s" % sModuleName);
+      print();
       try:
         from mConsole import oConsole;
         oConsole.fRestoreWindow();
       except:
         pass;
-      print("Would you like to automatically update the list? (y/N)");
-      if input("> ").lower() in ("y", "yes"):
+      if bAutomaticallyUpdate:
+        bUpdate = True;
+      else:
+        print("Would you like to automatically update the list to the ones that were loaded? (y/N)");
+        bUpdate = input("> ").lower() in ("y", "yes");
+      if bUpdate:
         print("* Updating... ",);
         oInternalPythonModuleDepenciesListFile = open(sInternalPythonModuleDepenciesListFilePath, "wb");
         try:
@@ -132,8 +136,8 @@ def fTestDependencies():
           raise;
         else:
           print("ok.");
-          asUnexpectedDependencyPythonInteralModuleBaseNames = [];
-          asSuperflousDependencyPythonInternalModuleBaseNames = [];
+          asUnexpectedlyLoadedPythonInteralModuleBaseNames = [];
+          asExpectedButNotLoadedPythonInternalModuleBaseNames = [];
         finally:
           oInternalPythonModuleDepenciesListFile.close();
     
@@ -185,8 +189,7 @@ def fTestDependencies():
       sys.exit(1);
     
     if gbDebugOutput:
-      if asUnexpectedDependencyPythonInteralModuleBaseNames or asSuperflousDependencyPythonInternalModuleBaseNames \
-          or asUnreportedDependencyModuleNames or asSuperfluousDependencyModuleNames:
+      if asUnreportedDependencyModuleNames or asSuperfluousDependencyModuleNames:
         for sModuleName in sorted(sys.modules.keys()):
           if "." in sModuleName:
             continue;
