@@ -38,7 +38,7 @@ try:
     bVerbose = False;
     bExtractFiles = True;
     for (sArgument, s0LowerName, s0Value) in fatsArgumentLowerNameAndValue():
-      if s0LowerName in ["-v", "/v", "--verbose", "/verbose"]:
+      if s0LowerName in ["v", "verbose"]:
         bVerbose = True;
       elif s0LowerName in ["-d", "/d", "--debug", "/debug"]:
         if m0DebugOutput is None:
@@ -77,8 +77,8 @@ try:
       );
       sys.exit(guExitCodeBadArgument);
     # Check input zip file path argument.
-    oInputZipFile = cFileSystemItem(s0InputZipFilePath);
-    if not oInputZipFile.fbExists(bParseZipFiles = True):
+    oInputZipFile = cFileSystemItem(s0InputZipFilePath, bParseZipFiles = True);
+    if not oInputZipFile.fbExists():
       oConsole.fOutput(
         COLOR_ERROR, CHAR_ERROR,
         COLOR_NORMAL, " Input zip ",
@@ -86,7 +86,7 @@ try:
         COLOR_NORMAL, " does not exist!",
       );
       sys.exit(guExitCodeBadArgument);
-    if not oInputZipFile.fbIsFile(bParseZipFiles = True):
+    if not oInputZipFile.fbIsFile():
       oConsole.fOutput(
         COLOR_ERROR, CHAR_ERROR,
         COLOR_NORMAL, " Input zip ",
@@ -102,15 +102,6 @@ try:
         COLOR_NORMAL, " is not a valid zip file!",
       );
       sys.exit(guExitCodeBadArgument);
-    if not oInputZipFile.fbOpenAsZipFile(bParseZipFiles = True):
-      oConsole.fOutput(
-        COLOR_ERROR, CHAR_ERROR,
-        COLOR_NORMAL, "Input zip ",
-        COLOR_INFO, oInputZipFile.sPath,
-        COLOR_NORMAL, " cannot be opened!",
-      );
-      sys.exit(3);
-    
     if bExtractFiles:
       # If no output folder path argument is provided generate one base on input file name.
       if s0OutputFolderPath is None:
@@ -125,8 +116,8 @@ try:
         s0OutputFolderPath = oInputZipFile.sPath[:-len(oInputZipFile.s0Extension) - 1];
       # Check output folder path argument (or the previously generated one).
       oOutputBaseFolder = cFileSystemItem(s0OutputFolderPath);
-      if not oOutputBaseFolder.fbExists(bParseZipFiles = True):
-        if not oOutputBaseFolder.fbCreateAsFolder(bParseZipFiles = True):
+      if not oOutputBaseFolder.fbExists():
+        if not oOutputBaseFolder.fbCreateAsFolder():
           oConsole.fOutput(
             COLOR_ERROR, CHAR_ERROR,
             COLOR_NORMAL, " Output folder ",
@@ -134,7 +125,7 @@ try:
             COLOR_NORMAL, " cannot be created!",
           );
           sys.exit(guExitCodeCannotWriteToFileSystem);
-      elif not oOutputBaseFolder.fbIsFolder(bParseZipFiles = True):
+      elif not oOutputBaseFolder.fbIsFolder():
         oConsole.fOutput(
           COLOR_ERROR, CHAR_ERROR,
           COLOR_NORMAL, " Output folder ",
@@ -148,8 +139,8 @@ try:
     # Do not get descendants of descendants if they are zip files (bParseDescendantZipFiles = False) as we will
     # simply copy them as is without parsing them.
     oConsole.fStatus("* Reading root folder...");
-    a0oQueuedInputFilesAndFoldersToBeEnumerated = oInputZipFile.fa0oGetChildren(bParseZipFiles = True);
-    if not a0oQueuedInputFilesAndFoldersToBeEnumerated:
+    a0oQueuedInputFilesAndFoldersToBeEnumerated = oInputZipFile.fa0oGetChildren();
+    if a0oQueuedInputFilesAndFoldersToBeEnumerated is None:
       oConsole.fOutput(
         COLOR_ERROR, CHAR_ERROR,
         COLOR_NORMAL, " Input zip file ",
@@ -161,8 +152,8 @@ try:
     aoInputFiles = [];
     while len(a0oQueuedInputFilesAndFoldersToBeEnumerated) > 0:
       oInputFileOrFolder = a0oQueuedInputFilesAndFoldersToBeEnumerated.pop(0);
-      sRelativePath = oInputZipFile.fsGetRelativePathTo(oInputFileOrFolder);
-      bIsFolder = oInputFileOrFolder.fbIsFolder(bParseZipFiles = True);
+      sRelativePath = oInputZipFile.fsGetRelativePathToDescendant(oInputFileOrFolder);
+      bIsFolder = oInputFileOrFolder.fbIsFolder();
       if bIsFolder:
         aoInputFolders.append(oInputFileOrFolder);
         # Queue children of the folder at the top, so we walk it like a tree, branch by branch.
@@ -176,7 +167,7 @@ try:
           COLOR_INFO, sRelativePath,
           COLOR_NORMAL, "...",
         );
-        a0oChildren = oInputFileOrFolder.fa0oGetChildren(bParseZipFiles = True);
+        a0oChildren = oInputFileOrFolder.fa0oGetChildren();
         if a0oChildren is None:
           oConsole.fOutput(
             COLOR_ERROR, CHAR_ERROR,
@@ -192,8 +183,8 @@ try:
     uProcessedFiles = 0;
     if bExtractFiles:
       for oInputFolder in aoInputFolders:
-        sRelativePath = oInputZipFile.fsGetRelativePathTo(oInputFolder);
-        o0OutputFolder = oOutputBaseFolder.fo0GetDescendant(sRelativePath, bParseZipFiles = True);
+        sRelativePath = oInputZipFile.fsGetRelativePathToDescendant(oInputFolder);
+        o0OutputFolder = oOutputBaseFolder.fo0GetDescendant(sRelativePath);
         if not o0OutputFolder:
           oConsole.fOutput(
             COLOR_ERROR, CHAR_ERROR,
@@ -204,8 +195,8 @@ try:
           sys.exit(guExitCodeBadArgument);
         nProgress = 1.0 * (uProcessedFolders + uProcessedFiles) / (len(aoInputFolders) + len(aoInputFiles));
         oConsole.fProgressBar(nProgress, "* %s: Creating folder..." % sRelativePath, bCenterMessage = False);
-        if oOutputFolder.fbExists(bParseZipFiles = True):
-          if not oOutputFolder.fbIsFolder(bParseZipFiles = True):
+        if o0OutputFolder.fbExists():
+          if not o0OutputFolder.fbIsFolder():
             # File exists: error
             oConsole.fOutput(
               COLOR_ERROR, CHAR_ERROR,
@@ -219,7 +210,7 @@ try:
           # Folders exists: do nothing
         else:
           # Folders does not exist: create
-          if not oOutputFolder.fbCreateAsFolder(bParseZipFiles = True):
+          if not o0OutputFolder.fbCreateAsFolder(bCreateParents = True):
             oConsole.fOutput(
               COLOR_ERROR, CHAR_ERROR,
               COLOR_NORMAL, "Cannot create folder ",
@@ -232,10 +223,10 @@ try:
         uProcessedFolders += 1;
       
     for oInputFile in aoInputFiles:
-      sRelativePath = oInputZipFile.fsGetRelativePathTo(oInputFile);
+      sRelativePath = oInputZipFile.fsGetRelativePathToDescendant(oInputFile);
       nProgress = 1.0 * (uProcessedFolders + uProcessedFiles) / (len(aoInputFolders) + len(aoInputFiles));
       oConsole.fProgressBar(nProgress, "* %s: reading..." % sRelativePath, bCenterMessage = False);
-      sb0Data = oInputFileOrFolder.fsb0Read(bParseZipFiles = True);
+      sb0Data = oInputFile.fsb0Read();
       if sb0Data is None:
         oConsole.fOutput(
           COLOR_ERROR, CHAR_ERROR,
@@ -248,7 +239,7 @@ try:
         sys.exit(guExitCodeCannotReadFromFileSystem);
       uTotalBytes += len(sb0Data);
       if bExtractFiles:
-        o0OutputFile = oOutputBaseFolder.fo0GetDescendant(sRelativePath, bParseZipFiles = True);
+        o0OutputFile = oOutputBaseFolder.fo0GetDescendant(sRelativePath);
         if o0OutputFile is None:
           oConsole.fOutput(
             COLOR_ERROR, CHAR_ERROR,
@@ -259,8 +250,8 @@ try:
             COLOR_NORMAL, "!",
           );
           sys.exit(guExitCodeCannotReadFromFileSystem);
-        elif o0OutputFile.fbExists(bParseZipFiles = True):
-          if not o0OutputFile.fbIsFile(bParseZipFiles = True):
+        elif o0OutputFile.fbExists():
+          if not o0OutputFile.fbIsFile():
             # Folders exists: error
             oConsole.fOutput(
               COLOR_ERROR, CHAR_ERROR,
@@ -288,7 +279,7 @@ try:
         else:
           # File does not exists: create
           oConsole.fProgressBar(nProgress, "* %s: Creating (%s)..." % (sRelativePath, fsBytesToHumanReadableString(len(sb0Data))), bCenterMessage = False);
-          if not o0OutputFile.fbCreateAsFile(sb0Data, bParseZipFiles = True):
+          if not o0OutputFile.fbCreateAsFile(sb0Data, bCreateParents = True):
             oConsole.fOutput(
               COLOR_ERROR, CHAR_ERROR,
               COLOR_NORMAL, " Cannot write ",
@@ -302,7 +293,7 @@ try:
             sys.exit(3);
         if bVerbose:
           try:
-            uCompressedSize = oInputFileOrFolder.fuGetCompressedSize();
+            uCompressedSize = oInputFile.fuGetCompressedSize();
           except Exception as oException:
             oConsole.fOutput(
               COLOR_ERROR, CHAR_ERROR,
@@ -326,7 +317,7 @@ try:
           
       else:
         try:
-          uCompressedSize = oInputFileOrFolder.fuGetCompressedSize();
+          uCompressedSize = oInputFile.fuGetCompressedSize();
         except Exception as oException:
           oConsole.fOutput(
             COLOR_ERROR, CHAR_ERROR,
@@ -351,15 +342,6 @@ try:
     
     uTotalFolders = len(aoInputFolders);
     uTotalFiles = len(aoInputFiles);
-    
-    if not oInputZipFile.fbClose(bThrowErrors = False):
-      oConsole.fOutput(
-        COLOR_ERROR, CHAR_ERROR,
-        COLOR_NORMAL, "Input zip file ",
-        COLOR_INFO, oInputZipFile.sPath,
-        COLOR_ERROR, " cannot be closed!",
-      );
-      sys.exit(guExitCodeInternalError);
     
     if not bExtractFiles:
       oConsole.fOutput(

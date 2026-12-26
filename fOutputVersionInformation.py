@@ -1,16 +1,26 @@
-import os, platform;
+import math, platform, sys;
 
-import mProductDetails;
-from mWindowsAPI import fsGetPythonISA, oSystemInfo;
-from mConsole import oConsole;
+from mProductDetails import (
+  cProductDetailsException,
+  faoGetProductDetailsForAllLoadedModules,
+  fo0GetProductDetailsForMainModule,
+);
 
-from faxListOutput import faxListOutput;
-from mColorsAndChars import *;
+from foConsoleLoader import foConsoleLoader;
+from mColorsAndChars import (
+  COLOR_ERROR, CHAR_ERROR,
+  COLOR_LIST, CHAR_LIST,
+  COLOR_OK, CHAR_OK,
+  COLOR_WARNING, CHAR_WARNING,
+  COLOR_HILITE, COLOR_INFO, COLOR_NORMAL,
+  CONSOLE_UNDERLINE
+);
+oConsole = foConsoleLoader();
 
 try:
   from fOutputLogo import fOutputLogo as f0OutputLogo;
 except ModuleNotFoundError as oException:
-  if oException.args[0] != "No module named 'fOutputLogo'":
+  if oException.name != "fOutputLogo":
     raise;
   f0OutputLogo = None;
 
@@ -28,7 +38,7 @@ def fOutputProductDetails(oProductDetails, bIsMainProduct, bShowInstallationFold
             oProductDetails.bHasTrialPeriod and oProductDetails.bInTrialPeriod
           )
         ) else
-        [COLOR_NORMAL, CHAR_LIST] if bCheckForUpdates and bCheckForUpdatesSuccessful and oProductDetails.bVersionIsPreRelease else
+        [COLOR_LIST, CHAR_LIST] if bCheckForUpdates and bCheckForUpdatesSuccessful and oProductDetails.bVersionIsPreRelease else
         [COLOR_OK, CHAR_OK] if oProductDetails.o0License or not oProductDetails.bRequiresLicense else
         [COLOR_ERROR, CHAR_ERROR]
       ), " ", (
@@ -69,8 +79,8 @@ def fOutputProductDetails(oProductDetails, bIsMainProduct, bShowInstallationFold
 
 def fOutputVersionInformation(bCheckForUpdates, bShowInstallationFolders, dsAdditionalVersion_by_sName = {}):
   # Read product details for rs and all modules it uses.
-  aoProductDetails = mProductDetails.faoGetProductDetailsForAllLoadedModules();
-  o0MainProductDetails = mProductDetails.fo0GetProductDetailsForMainModule();
+  aoProductDetails = faoGetProductDetailsForAllLoadedModules();
+  o0MainProductDetails = fo0GetProductDetailsForMainModule();
   oConsole.fLock();
   try:
     aoProductDetailsCheckedForUpdates = [];
@@ -86,7 +96,7 @@ def fOutputVersionInformation(bCheckForUpdates, bShowInstallationFolders, dsAddi
         );
         try:
           oProductDetails.foGetLatestProductDetailsFromRepository();
-        except mProductDetails.mExceptions.cProductDetailsException as oException:
+        except cProductDetailsException as oException:
           oConsole.fOutput(
             COLOR_ERROR, CHAR_ERROR,
             COLOR_NORMAL, " Version check for ",
@@ -119,7 +129,9 @@ def fOutputVersionInformation(bCheckForUpdates, bShowInstallationFolders, dsAddi
       f0OutputLogo();
     
     oConsole.fOutput(
-      "┌───[", COLOR_HILITE, " Version information ", COLOR_NORMAL, "]", sPadding = "─",
+      COLOR_NORMAL, "┌───[",
+      COLOR_HILITE, " Version information ",
+      COLOR_NORMAL, "]", sPadding = "─",
     );
     # Output the main product information first, then its dependencies alphabetically:
     if o0MainProductDetails:
@@ -144,35 +156,37 @@ def fOutputVersionInformation(bCheckForUpdates, bShowInstallationFolders, dsAddi
         bCheckForUpdates = bCheckForUpdates,
         bCheckForUpdatesSuccessful = oProductDetails in aoProductDetailsSuccessfullyCheckedForUpdates,
       );
-    asProductNames = (
-      ([o0MainProductDetails.sProductName] if o0MainProductDetails else [])
-      + list(doRemainingProductDetails_by_sName.keys())
-    );
-    
     oConsole.fOutput(
-      "│ ", CHAR_LIST, " ", COLOR_INFO, "Windows",
-      COLOR_NORMAL, " version: ", COLOR_INFO, oSystemInfo.sOSName,
-      COLOR_NORMAL, " release ", COLOR_INFO, oSystemInfo.sOSReleaseId,
-      COLOR_NORMAL, ", build ", COLOR_INFO, oSystemInfo.sOSBuild,
-      COLOR_NORMAL, " ", COLOR_INFO, oSystemInfo.sOSISA,
-      COLOR_NORMAL, ".",
+      COLOR_NORMAL, "│ ",
+      COLOR_LIST, CHAR_LIST,
+      COLOR_NORMAL, " ", COLOR_INFO, "Platform",
+      COLOR_NORMAL, " OS: ", COLOR_INFO, platform.platform(),
+      COLOR_NORMAL, " on ", COLOR_INFO, platform.machine(),
+      COLOR_NORMAL, " processor.",
     );
+    uProcessISABits = math.log(sys.maxsize + 1, 2) + 1;
     oConsole.fOutput(
-      "│ ", CHAR_LIST, " ", COLOR_INFO, "Python",
+      COLOR_NORMAL, "│ ",
+      COLOR_LIST, CHAR_LIST,
+      COLOR_NORMAL, " ", COLOR_INFO, "Python",
       COLOR_NORMAL, " version: ", COLOR_INFO, str(platform.python_version()),
-      COLOR_NORMAL, " ", COLOR_INFO, fsGetPythonISA(),
+      COLOR_NORMAL, ", ", COLOR_INFO, "%d" % uProcessISABits, " bit",
       COLOR_NORMAL, ".",
     );
     
     for (sName, sVersion) in dsAdditionalVersion_by_sName.items():
       oConsole.fOutput(
-        "│ ", CHAR_LIST, " ", COLOR_INFO, sName,
+        COLOR_NORMAL, "│ ",
+        COLOR_LIST, CHAR_LIST,
+        COLOR_NORMAL, " ", COLOR_INFO, sName,
         COLOR_NORMAL, " version: ", COLOR_INFO, sVersion,
         COLOR_NORMAL, ".",
       );
     
+    oConsole.fOutput("│ (", CONSOLE_UNDERLINE, "Underlined", COLOR_NORMAL, " modules are covered by a license installed on this system.)");
+
     oConsole.fOutput(
-      "└", sPadding = "─",
+      COLOR_NORMAL, "└", sPadding = "─",
     );
   finally:
     oConsole.fUnlock();

@@ -1,11 +1,24 @@
-import sys;
+import os, sys;
 
+import mProductDetails;
+from mProductDetails import faoGetLicensesFromRegistry, faoGetLicensesFromFile;
+from mFileSystemItem import cFileSystemItem;
+
+from foConsoleLoader import foConsoleLoader;
 from fOutputUsageInformation import fOutputUsageInformation;
 from fOutputVersionInformation import fOutputVersionInformation;
 from fOutputLicenseInformation import fOutputLicenseInformation;
-from mColorsAndChars import *;
-from mExitCodes import *;
-from mProductDetails import faoGetLicensesFromRegistry, faoGetLicensesFromFile;
+from mColorsAndChars import \
+    COLOR_ADD, CHAR_ADD, \
+    COLOR_BUSY, CHAR_BUSY,\
+    COLOR_ERROR, CHAR_ERROR, \
+    COLOR_REMOVE, CHAR_REMOVE,\
+    COLOR_WARNING, CHAR_WARNING, \
+    COLOR_INFO, COLOR_NORMAL;
+from mExitCodes import \
+    guExitCodeBadArgument, \
+    guExitCodeSuccess;
+oConsole = foConsoleLoader();
 
 def fExitWithBadArgumentValue(sArgumentName, sMessage):
   oConsole.fOutput(
@@ -26,7 +39,7 @@ def fatsArgumentLowerNameAndValue(f0dsGetAdditionalVersionByName = None):
     sArgument = asArguments.pop(0);
     if sArgument == "--":
       break;
-    if len(sArgument) >= 2 and sArgument.startswith("-") or sArgument.startswith("/"):
+    if len(sArgument) >= 2 and sArgument.startswith("-"):
       if "=" in sArgument:
         (sNameWithPrefix, s0Value) = sArgument.split("=", 1);
       else:
@@ -119,7 +132,7 @@ def fatsArgumentLowerNameAndValue(f0dsGetAdditionalVersionByName = None):
             COLOR_INFO, sPath,
             COLOR_NORMAL, ":",
           );
-          for oLicense in faoGetLicensesFromFile(sPath):
+          for oLicense in aoLoadedLicenses:
             oLicense.fWriteToRegistry();
             oConsole.fOutput(
               "  ",
@@ -142,7 +155,10 @@ def fatsArgumentLowerNameAndValue(f0dsGetAdditionalVersionByName = None):
         sb0ArgumentsFileContent = oArgumentsFile.fsb0Read(bThrowErrors = False);
         if sb0ArgumentsFileContent is None:
           fExitWithBadArgumentValue(sLowerName, "File %s cannot be read." % oArgumentsFile.sPath);
-        sArgumentsFileContent = str(sb0ArgumentsFileContent, "utf-8");
+        try:
+          sArgumentsFileContent = str(sb0ArgumentsFileContent, "utf-8");
+        except UnicodeDecodeError:
+          fExitWithBadArgumentValue(sLowerName, "File %s does not contain valid UTF-8 encoded text." % oArgumentsFile.sPath);
         asArguments = [
           os.path.expandvars(sStrippedArgumentFileLine) for sStrippedArgumentFileLine in [
             sArgumentFileLine.strip() for sArgumentFileLine in sArgumentsFileContent.split("\n")
@@ -154,5 +170,5 @@ def fatsArgumentLowerNameAndValue(f0dsGetAdditionalVersionByName = None):
       atsArgumentNameAndValue.append((sArgument, None, sArgument));
   while len(asArguments) > 0:
     sArgument = asArguments.pop(0);
-    atsArgumentNameAndValue.append((sArgument, None, None));
+    atsArgumentNameAndValue.append((sArgument, None, sArgument));
   return atsArgumentNameAndValue;

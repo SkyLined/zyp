@@ -37,7 +37,7 @@ try:
     sOutputZipFilePath = None;
     bVerbose = False;
     for (sArgument, s0LowerName, s0Value) in fatsArgumentLowerNameAndValue():
-      if s0LowerName in ["-v", "/v", "--verbose", "/verbose"]:
+      if s0LowerName in ["v", "verbose"]:
         bVerbose = True;
       elif s0LowerName in ["-d", "/d", "--debug", "/debug"]:
         if m0DebugOutput is None:
@@ -66,17 +66,18 @@ try:
     
     asInputFilesAndFoldersPathsAndPatterns = asFilesAndFoldersPathsAndPatterns[:-1];
     sOutputZipFilePath = asFilesAndFoldersPathsAndPatterns[-1];
-    oOutputZipFile = cFileSystemItem(sOutputZipFilePath);
+    oOutputZipFile = cFileSystemItem(sOutputZipFilePath, bParseZipFiles = True);
     
     doInputFile_by_sRelativePathInOutputZip = {};
     for sInputFilesAndFoldersPathOrPattern in asInputFilesAndFoldersPathsAndPatterns:
       # Handle wildcards:
       bContainsWildcard = "*" in sInputFilesAndFoldersPathOrPattern or "?" in sInputFilesAndFoldersPathOrPattern;
       if bContainsWildcard:
-        # Create a FileSystemItem for the pattern. This does not represent an actual file or folder.
-        # It will only be used to split the base folder and the pattern.
-        oInputFilesAndFoldersPatternFileSystemItem = cFileSystemItem(sInputFilesAndFoldersPathOrPattern);
-        o0InputFilesAndFoldersPatternBaseFolder = oInputFilesAndFoldersPatternFileSystemItem.o0Parent;
+        sPatternBasePath, sPattern = os.path.split(sInputFilesAndFoldersPathOrPattern);
+        o0InputFilesAndFoldersPatternBaseFolder = cFileSystemItem(
+          sPatternBasePath or os.curdir,
+          bParseZipFiles = True,
+        );
         if o0InputFilesAndFoldersPatternBaseFolder is None:
           oConsole.fOutput(
             COLOR_ERROR, CHAR_ERROR,
@@ -85,14 +86,13 @@ try:
             COLOR_NORMAL, " is invalid!",
           );
           sys.exit(guExitCodeCannotReadFromFileSystem);
-        sPattern = oInputFilesAndFoldersPatternFileSystemItem.sName;
         rPattern = re.compile("^%s$" % re.escape(sPattern).replace("\\*", ".*").replace("\\?", "."));
-        a0oChildren = o0InputFilesAndFoldersPatternBaseFolder.fa0oGetChildren(bParseZipFiles = True);
+        a0oChildren = o0InputFilesAndFoldersPatternBaseFolder.fa0oGetChildren();
         if a0oChildren is None:
           oConsole.fOutput(
             COLOR_ERROR, CHAR_ERROR,
             COLOR_NORMAL, " Input file or folder pattern base folder ",
-            COLOR_INFO, oInputFilesAndFoldersPatternBaseFolder.sPath,
+            COLOR_INFO, o0InputFilesAndFoldersPatternBaseFolder.sPath,
             COLOR_NORMAL, " cannot be read!",
           );
           sys.exit(guExitCodeCannotReadFromFileSystem);
@@ -119,20 +119,20 @@ try:
             COLOR_NORMAL, " files/folders:",
           );
       else:
-        oInputFileOrFolder = cFileSystemItem(sInputFilesAndFoldersPathOrPattern);
+        oInputFileOrFolder = cFileSystemItem(sInputFilesAndFoldersPathOrPattern, bParseZipFiles = True);
         aoInputFilesAndFolders = [oInputFileOrFolder];
       # Add the given or matched files and all descendant files of the given or matched folders to the list of files to add.
       for oInputFileOrFolder in aoInputFilesAndFolders:
-        if oInputFileOrFolder.fbIsFile(bParseZipFiles = True):
+        if oInputFileOrFolder.fbIsFile():
           bAddedAllFilesInAFolder = False;
           oBaseFolder = oInputFileOrFolder.o0Parent; # Could return None, so assert to make sure it doesn't.
           assert oBaseFolder, \
               "Input file %s does not have a parent folder!?" % oInputFileOrFolder;
           aoInputFiles = [oInputFileOrFolder];
-        elif oInputFileOrFolder.fbIsFolder(bParseZipFiles = True):
+        elif oInputFileOrFolder.fbIsFolder():
           bAddedAllFilesInAFolder = True;
           oBaseFolder = oInputFileOrFolder;
-          a0oDescendants = oBaseFolder.fa0oGetDescendants(bParseZipFiles = True);
+          a0oDescendants = oBaseFolder.fa0oGetDescendants();
           if a0oDescendants is None:
             oConsole.fOutput(
               COLOR_ERROR, CHAR_ERROR,
@@ -146,7 +146,7 @@ try:
             for oInputFileOrFolder in a0oDescendants
             if (
               oInputFileOrFolder.sPath != oOutputZipFile.sPath
-              and oInputFileOrFolder.fbIsFile(bParseZipFiles = True)
+              and oInputFileOrFolder.fbIsFile()
             )
           ];
         else:
@@ -164,7 +164,7 @@ try:
             oConsole.fOutput("  " if bContainsWildcard else "", "+ Folder ", COLOR_INFO, oInputFileOrFolder.sName, COLOR_NORMAL, "/ containing ",
               COLOR_INFO, str(len(aoInputFiles)), COLOR_NORMAL, " files:");
         for oInputFile in aoInputFiles:
-          sRelativePath = oBaseFolder.fsGetRelativePathTo(oInputFile);
+          sRelativePath = oBaseFolder.fsGetRelativePathToDescendant(oInputFile);
           if sRelativePath in doInputFile_by_sRelativePathInOutputZip:
             oPreviousInputFile = doInputFile_by_sRelativePathInOutputZip[sRelativePath];
             if oPreviousInputFile.sWindowsPath == oInputFile.sWindowsPath:
@@ -172,7 +172,7 @@ try:
               if bVerbose:
                 oConsole.fOutput(
                   "  " if bContainsWildcard else "", "  " if bAddedAllFilesInAFolder else "",
-                  "- File ", COLOR_INFO, oBaseFolder.fsGetRelativePathTo(oInputFile), COLOR_NORMAL, " already added."
+                  "- File ", COLOR_INFO, sRelativePath, COLOR_NORMAL, " already added."
                 );
               continue;
             oConsole.fOutput(
@@ -200,14 +200,14 @@ try:
               "  " if bContainsWildcard else "",
               "  " if bAddedAllFilesInAFolder else "",
               "+ File ",
-              COLOR_INFO, oBaseFolder.fsGetRelativePathTo(oInputFile),
+              COLOR_INFO, sRelativePath,
               COLOR_NORMAL, " (",
               COLOR_INFO, fsBytesToHumanReadableString(u0Size),
               COLOR_NORMAL, ")."
             );
           doInputFile_by_sRelativePathInOutputZip[sRelativePath] = oInputFile;
-    if oOutputZipFile.fbExists(bParseZipFiles = True):
-      if not oOutputZipFile.fbDelete(bParseZipFiles = True):
+    if oOutputZipFile.fbExists():
+      if not oOutputZipFile.fbDelete():
         oConsole.fOutput(
           COLOR_ERROR, CHAR_ERROR,
           COLOR_NORMAL, " Existing output zip file ",
@@ -222,7 +222,7 @@ try:
           COLOR_INFO, oOutputZipFile.sPath,
           COLOR_NORMAL, ".",
         );
-    if not oOutputZipFile.fbCreateAsZipFile(bParseZipFiles = True, bKeepOpen = True):
+    if not oOutputZipFile.fbCreateAsZipFile():
       oConsole.fOutput(
         COLOR_ERROR, CHAR_ERROR,
         COLOR_NORMAL, " Output zip file ",
@@ -243,7 +243,7 @@ try:
     uProcessedFiles = 0;
     for sRelativePath in fasSortedAlphabetically(doInputFile_by_sRelativePathInOutputZip.keys()):
       oInputFile = doInputFile_by_sRelativePathInOutputZip[sRelativePath];
-      oOutputFile = oOutputZipFile.fo0GetDescendant(sRelativePath, bParseZipFiles = True);
+      oOutputFile = oOutputZipFile.foGetDescendant(sRelativePath);
       nProgress = 1.0 * uProcessedFiles / uTotalFiles;
       oConsole.fProgressBar(nProgress, "* %s: Reading..." % sRelativePath);
       sb0Data = oInputFile.fsb0Read(bThrowErrors = False);
@@ -254,8 +254,8 @@ try:
           COLOR_INFO, oInputFile.sPath,
           COLOR_NORMAL, "!",
         );
-        sys.exit(guExitCodeCannotReadFRomFileSystem);
-      if oOutputFile.fbIsFile(bParseZipFiles = True):
+        sys.exit(guExitCodeCannotReadFromFileSystem);
+      if oOutputFile.fbIsFile():
         oConsole.fProgressBar(nProgress, "* %s: Overwriting (%s)..." % (sRelativePath, fsBytesToHumanReadableString(len(sb0Data))));
         if not oOutputFile.fbWrite(sb0Data):
           oConsole.fOutput(
@@ -271,7 +271,7 @@ try:
           sys.exit(guExitCodeCannotWriteToFileSystem);
       else:
         oConsole.fProgressBar(nProgress, "* %s: Creating (%s)..." % (sRelativePath, fsBytesToHumanReadableString(len(sb0Data))));
-        if not oOutputFile.fbCreateAsFile(sb0Data, bParseZipFiles = True):
+        if not oOutputFile.fbCreateAsFile(sb0Data, bCreateParents = True):
           oConsole.fOutput(
             COLOR_ERROR, CHAR_ERROR,
             COLOR_NORMAL, " Cannot write ",
@@ -302,20 +302,11 @@ try:
           COLOR_NORMAL, " (",
           COLOR_INFO, fsBytesToHumanReadableString(len(sb0Data)),
           COLOR_NORMAL, " => ",
-          COLOR_INFO, fsBytesToHumanReadableString(),
+          COLOR_INFO, fsBytesToHumanReadableString(u0CompressedSize),
           COLOR_NORMAL, ")",
         );
       uProcessedBytes += len(sb0Data);
       uProcessedFiles += 1;
-    
-    if not oOutputZipFile.fbClose(bThrowErrors = False):
-      oConsole.fOutput(
-        COLOR_ERROR, CHAR_ERROR,
-        COLOR_NORMAL, " Output zip file ",
-        COLOR_INFO, oOutputZipFile.sPath,
-        COLOR_NORMAL, " cannot be closed!",
-      );
-      sys.exit(guExitCodeCannotWriteToFileSystem);
     
     u0FileSizeInBytes = oOutputZipFile.fu0GetSize(bThrowErrors = False);
     if u0FileSizeInBytes is None:
@@ -332,9 +323,10 @@ try:
       COLOR_INFO, fsBytesToHumanReadableString(uProcessedBytes),
       COLOR_NORMAL, ", resulting in a ",
       COLOR_INFO, fsBytesToHumanReadableString(u0FileSizeInBytes),
-      COLOR_NORMAL, " zip file (",
-      COLOR_INFO, str(u0FileSizeInBytes * 100 / uProcessedBytes),
-      COLOR_NORMAL, "% of original size).",
+      COLOR_NORMAL, " zip file",
+      [COLOR_NORMAL, " (", COLOR_INFO, str(u0FileSizeInBytes * 100 / uProcessedBytes),
+       COLOR_NORMAL, "% of original size)"] if uProcessedBytes and u0FileSizeInBytes else [],
+      COLOR_NORMAL, ".",
     );
     sys.exit(guExitCodeNothingToDo if uProcessedFiles == 0 else guExitCodeSuccess);
    
