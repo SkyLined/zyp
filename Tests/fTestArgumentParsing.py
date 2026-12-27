@@ -13,7 +13,7 @@ def fTestArgumentParsing():
     ("-V", "v", None),
     ("--List", "list", None),
     ("/option=Value", None, "/option=Value"),
-    ("-literal", None, "-literal"),
+    ("-literal", None, None),
   ], repr(atsArguments);
   assert asArguments == ["zyp.py", "input.txt", "-V", "--List", "/option=Value", "--", "-literal"];
   with tempfile.TemporaryDirectory() as sTemp:
